@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Restaurant Billing</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js/dist/html2pdf.bundle.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      font-family: 'Poppins', sans-serif;
+      box-sizing: border-box;
+    }
+    body {
+      background: linear-gradient(to right, #ffecd2 0%, #fcb69f 100%);
+      padding: 20px;
+      color: #333;
+    }
+    .container {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .section {
+      flex: 1;
+      min-width: 300px;
+      background: #fff;
+      padding: 15px;
+      border-radius: 15px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    }
+    .category, .item-card, .bill-item {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    .category:hover, .item-card:hover {
+      transform: scale(1.05);
+    }
+    .category {
+      background: #fff3cd;
+      margin-bottom: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: 600;
+    }
+    .item-card {
+      background: #d1ecf1;
+      padding: 10px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .item-card img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+    .bill {
+      background: #fff8e1;
+    }
+    .bill-item {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .bill-total {
+      text-align: right;
+      margin-top: 10px;
+      font-size: 1.2em;
+      font-weight: bold;
+    }
+    button {
+      padding: 10px 15px;
+      margin-top: 10px;
+      background-color: #28a745;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover {
+      background-color: #218838;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px;
+      margin-bottom: 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+    @media (max-width: 768px) {
+      .container {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="section" id="categories"></div>
+    <div class="section" id="items"></div>
+    <div class="section bill" id="bill">
+      <h3>Bill</h3>
+      <div id="bill-list"></div>
+      <div class="bill-total">Total: Rs. <span id="total">0.00</span></div>
+      <button onclick="exportBill()">Download Bill</button>
+      <button onclick="clearBill()" style="background-color: #dc3545; margin-left: 10px;">Clear Bill</button>
+    </div>
+  </div>
+
+  <div class="section" style="margin-top: 20px">
+    <h3>Admin - Add Item</h3>
+    <form id="uploadForm">
+      <input type="text" name="category" placeholder="Category" required>
+      <input type="text" name="name" placeholder="Item Name" required>
+      <input type="number" name="price" placeholder="Price" required>
+      <input type="file" name="image" accept="image/*" required>
+      <button type="submit">Upload Item</button>
+    </form>
+    <p id="uploadStatus"></p>
+  </div>
+
+  <script>
+    let billItems = [];
+
+    function loadCategories() {
+      axios.get('index_inventory.php?action=get_categories')
+        .then(res => {
+          const categories = res.data;
+          const catDiv = document.getElementById('categories');
+          catDiv.innerHTML = '<h3>Categories</h3>';
+          categories.forEach(cat => {
+            const el = document.createElement('div');
+            el.className = 'category';
+            el.innerText = cat;
+            el.onclick = () => loadItems(cat);
+            catDiv.appendChild(el);
+          });
+        });
+    }
+
+    function loadItems(category = '') {
+      const url = category ? `index_inventory.php?action=get_items&category=${category}` : 'index_inventory.php?action=get_items';
+      axios.get(url).then(res => {
+        const items = res.data;
+        const itemDiv = document.getElementById('items');
+        itemDiv.innerHTML = '<h3>Items</h3>';
+        items.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'item-card';
+          card.innerHTML = `
+            <img src="${item.image_path}" alt="${item.name}" />
+            <h4>${item.name}</h4>
+            <p>Rs. ${item.price}</p>
+          `;
+          card.onclick = () => addToBill(item);
+          itemDiv.appendChild(card);
+        });
+      });
+    }
+
+    function addToBill(item) {
+      billItems.push(item);
+      renderBill();
+    }
+
+    function removeFromBill(index) {
+      billItems.splice(index, 1);
+      renderBill();
+    }
+
+    function renderBill() {
+      const billDiv = document.getElementById('bill-list');
+      const totalSpan = document.getElementById('total');
+      billDiv.innerHTML = '';
+      let total = 0;
+      billItems.forEach((item, i) => {
+        total += parseFloat(item.price);
+        const div = document.createElement('div');
+        div.className = 'bill-item';
+        div.innerHTML = `${item.name} - Rs.${item.price} <button onclick="removeFromBill(${i})">❌</button>`;
+        billDiv.appendChild(div);
+      });
+      totalSpan.innerText = total.toFixed(2);
+    }
+
+    function clearBill() {
+      billItems = [];
+      renderBill();
+    }
+
+    function exportBill() {
+      const element = document.getElementById('bill');
+      html2pdf().from(element).save('Bill.pdf');
+    }
+
+    document.getElementById('uploadForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const formData = new FormData(this);
+      axios.post('index_inventory.php?action=insert_item', formData)
+        .then(res => {
+          document.getElementById('uploadStatus').innerText = res.data;
+          loadCategories();
+        })
+        .catch(err => {
+          document.getElementById('uploadStatus').innerText = 'Upload failed';
+        });
+    });
+
+    loadCategories();
+    loadItems();
+  </script>
+</body>
+</html>
